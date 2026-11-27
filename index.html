@@ -913,7 +913,12 @@ function ouvrirEv(id){
 function retourListe(){fermerForm();if(jourEnCours)ouvrirListe(jourEnCours);}
 function fermerForm(){document.getElementById('overlayForm').classList.remove('visible');editIdx=null;}
 document.getElementById('overlayForm').addEventListener('click',function(e){if(e.target===this)fermerForm();});
-function majLienDescriptif(){
+function retourBas(){
+  // même comportement que le Retour du haut : liste du jour si on en vient, sinon on ferme
+  if(document.getElementById('btn-retour').style.display==='block')retourListe();
+  else fermerForm();
+}
+  function majLienDescriptif(){
   const v=document.getElementById('f-descriptif').value;
   const m=v.match(/((?:https?:\/\/)?(?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s]*)?)/);
   const a=document.getElementById('f-descriptif-lien');
@@ -926,6 +931,12 @@ function majLienDescriptif(){
   }
 }
 document.getElementById('f-descriptif').addEventListener('input',majLienDescriptif);
+document.getElementById('f-client').addEventListener('input',function(){
+  if(/vacances|absent/i.test(this.value)){
+    document.getElementById('f-journee').checked=true;
+    document.getElementById('f-demi-journee').checked=false;
+  }
+});
 function viderForm(){['f-date','f-debut','f-fin','f-client','f-adresse','f-descriptif','f-donneur','f-numero','f-tarif','f-date-fin'].forEach(id=>document.getElementById(id).value='');document.getElementById('f-valide').checked=false;document.getElementById('f-colis').checked=false;document.getElementById('f-journee').checked=false;document.getElementById('f-demi-journee').checked=false;majLienDescriptif();}
 function getFormData(id){
   return{id:id||Date.now().toString(),date:document.getElementById('f-date').value,debut:document.getElementById('f-debut').value,fin:document.getElementById('f-fin').value,client:document.getElementById('f-client').value,adresse:document.getElementById('f-adresse').value,descriptif:document.getElementById('f-descriptif').value,donneur:document.getElementById('f-donneur').value,numero:document.getElementById('f-numero').value,tarif:document.getElementById('f-tarif').value,valide:!document.getElementById('f-valide').checked,colis:document.getElementById('f-colis').checked,journee:document.getElementById('f-journee').checked,demiJournee:document.getElementById('f-demi-journee').checked};
