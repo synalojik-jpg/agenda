@@ -313,7 +313,6 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
         <button class="btn-supprimer" onclick="supprimerIntervention()">🗑 Supprimer</button>
       </div>
       <button class="btn-copier" id="btn-copier" onclick="copierIntervention()" style="display:none;">📋 Copier cette intervention</button>
-       <button class="btn-retour" onclick="retourBas()" style="width:100%;margin-top:8px;padding:11px;font-size:.88rem;">← Retour</button>
     </div>
   </div>
 </div>
@@ -473,9 +472,9 @@ document.addEventListener('touchend',e=>{
 
 // Liste fixe des donneurs d'ordre connus (proposés dans la liste déroulante,
 // et utilisés pour garantir des couleurs distinctes). Tu peux en ajouter/retirer ici.
-const DONNEURS_CONNUS = ['5COM','ADISTA','ANTIBUG','APPUITECH','BA2I','CONNEXX','DELTINFO',
-  'GC SERVICES','IAGONA','ISLO SERVICES','LEMON GROUP','LOGITEC','MA BUREAUTIQUE','MMF SERVICES',
-  'MY CONNECT','NEXT BUSINESS DAY','NOVA INTEGRATION','CAP INDUS','SMART MCL'];
+const DONNEURS_CONNUS = ['5COM','ADISTA','ANTIBUG','APPUITECH','ATI PC','BA2I','CONNEXX','DELTINFO',
+  'GC DEVELOPPEMENT','IAGONA','ISLO SERVICES','ITEC','LEMON GROUP','MA BUREAUTIQUE','MMF SERVICES',
+  'MY CONNECT','NEXT BUSINESS DAY','NOVA INTEGRATION','PRESTINFO MAINTENANCE','SMART MCL','VISIOSCREEN'];
 
 // Construit la liste des donneurs à proposer dans le champ (liste fixe + ceux déjà tapés dans l'historique)
 function listeDonneursDatalist(){
@@ -913,12 +912,7 @@ function ouvrirEv(id){
 function retourListe(){fermerForm();if(jourEnCours)ouvrirListe(jourEnCours);}
 function fermerForm(){document.getElementById('overlayForm').classList.remove('visible');editIdx=null;}
 document.getElementById('overlayForm').addEventListener('click',function(e){if(e.target===this)fermerForm();});
-function retourBas(){
-  // même comportement que le Retour du haut : liste du jour si on en vient, sinon on ferme
-  if(document.getElementById('btn-retour').style.display==='block')retourListe();
-  else fermerForm();
-}
-  function majLienDescriptif(){
+function majLienDescriptif(){
   const v=document.getElementById('f-descriptif').value;
   const m=v.match(/((?:https?:\/\/)?(?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s]*)?)/);
   const a=document.getElementById('f-descriptif-lien');
@@ -931,12 +925,6 @@ function retourBas(){
   }
 }
 document.getElementById('f-descriptif').addEventListener('input',majLienDescriptif);
-document.getElementById('f-client').addEventListener('input',function(){
-  if(/vacances|absent/i.test(this.value)){
-    document.getElementById('f-journee').checked=true;
-    document.getElementById('f-demi-journee').checked=false;
-  }
-});
 function viderForm(){['f-date','f-debut','f-fin','f-client','f-adresse','f-descriptif','f-donneur','f-numero','f-tarif','f-date-fin'].forEach(id=>document.getElementById(id).value='');document.getElementById('f-valide').checked=false;document.getElementById('f-colis').checked=false;document.getElementById('f-journee').checked=false;document.getElementById('f-demi-journee').checked=false;majLienDescriptif();}
 function getFormData(id){
   return{id:id||Date.now().toString(),date:document.getElementById('f-date').value,debut:document.getElementById('f-debut').value,fin:document.getElementById('f-fin').value,client:document.getElementById('f-client').value,adresse:document.getElementById('f-adresse').value,descriptif:document.getElementById('f-descriptif').value,donneur:document.getElementById('f-donneur').value,numero:document.getElementById('f-numero').value,tarif:document.getElementById('f-tarif').value,valide:!document.getElementById('f-valide').checked,colis:document.getElementById('f-colis').checked,journee:document.getElementById('f-journee').checked,demiJournee:document.getElementById('f-demi-journee').checked};
@@ -1174,6 +1162,164 @@ if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/agenda/sw.js').catch(e=>console.log(e));
   });
 }
+</script>
+<script>
+/* Synalojik – Import Excel + Saisie en lot
+   Import Excel + saisie en lot */
+(function(){
+const $=id=>document.getElementById(id);
+
+// ---------- UI injectée ----------
+const BTN='color:#fff;border:none;padding:7px 12px;border-radius:6px;font-size:.78rem;font-weight:600;cursor:pointer;font-family:Rajdhani,sans-serif;letter-spacing:1px;text-transform:uppercase;margin-left:6px;';
+const tb=$('btn-doublons');
+tb.insertAdjacentHTML('afterend',
+ '<button onclick="ouvrirImport()" style="background:linear-gradient(135deg,#0f766e,#14b8a6);'+BTN+'">📥 Importer</button>'+
+ '<button onclick="ouvrirLot()" style="background:linear-gradient(135deg,#16a34a,#22c55e);'+BTN+'">📋 Saisie en lot</button>');
+
+document.body.insertAdjacentHTML('beforeend',`
+<div class="overlay" id="overlayImport"><div class="modal">
+  <div class="modal-header"><h2>Importer un fichier Excel</h2><button class="modal-close" onclick="fermerImport()">✕</button></div>
+  <div class="modal-body">
+    <div class="form-field"><label>Fichier (.xlsx, .xls, .csv)</label><input type="file" id="imp-file" accept=".xlsx,.xls,.csv" style="text-transform:none;"></div>
+    <div class="form-row-2">
+      <div class="form-field"><label>Donneur par défaut</label><input type="text" id="imp-donneur" list="liste-donneurs" autocomplete="off"></div>
+      <div class="form-field"><label>Tarif par défaut (€)</label><input type="number" id="imp-tarif" step="0.01"></div>
+    </div>
+    <div class="form-row-2">
+      <div class="form-field"><label>Début par défaut</label><input type="time" id="imp-debut" step="1800"></div>
+      <div class="form-field"><label>Fin par défaut</label><input type="time" id="imp-fin" step="1800"></div>
+    </div>
+    <div class="form-field check-field"><input type="checkbox" id="imp-attente"><label for="imp-attente">En attente</label></div>
+    <div id="imp-recap" style="font-size:.85rem;font-weight:600;margin:8px 0;min-height:20px;"></div>
+    <button class="btn-ajouter" style="width:100%;padding:14px" onclick="validerImport()">✔ Importer</button>
+  </div></div></div>
+<div class="overlay" id="overlayLot"><div class="modal">
+  <div class="modal-header"><h2>Saisie en lot</h2><button class="modal-close" onclick="fermerLot()">✕</button></div>
+  <div class="modal-body">
+    <div class="form-row-2">
+      <div class="form-field"><label>Donneur d'ordre</label><input type="text" id="lot-donneur" list="liste-donneurs" autocomplete="off"></div>
+      <div class="form-field"><label>Tarif par défaut (€)</label><input type="number" id="lot-tarif" step="0.01"></div>
+    </div>
+    <div class="form-row-2">
+      <div class="form-field"><label>Début par défaut</label><input type="time" id="lot-debut" step="1800"></div>
+      <div class="form-field"><label>Fin par défaut</label><input type="time" id="lot-fin" step="1800"></div>
+    </div>
+    <div class="form-field check-field"><input type="checkbox" id="lot-attente"><label for="lot-attente">En attente</label></div>
+    <div class="form-field"><label>Date ; Heure ; Client ; Adresse ; N° ; Tarif (1 ligne = 1 inter)</label>
+      <textarea id="lot-txt" style="min-height:160px;text-transform:none;" placeholder="12/01 ; 9h ; DUPONT ; ... ; INT123 ; 65"></textarea></div>
+    <div id="lot-recap" style="font-size:.85rem;font-weight:600;margin:8px 0;"></div>
+    <button class="btn-ajouter" style="width:100%;padding:14px" onclick="validerLot()">✔ Ajouter tout</button>
+  </div></div></div>`);
+
+// ---------- Helpers ----------
+const cleKey=e=>e.date+'|'+(e.debut||'')+'|'+(e.client||'').trim().toLowerCase();
+const newId=n=>Date.now().toString()+Math.random().toString(36).slice(2,6)+n;
+function parseDate(v){
+  if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000);
+    return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}
+  const m=String(v).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?$/);
+  if(!m)return null;
+  const a=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):currentDate.getFullYear();
+  return a+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+}
+function parseHeure(v){
+  if(v===''||v==null)return '';
+  if(typeof v==='number'){const mn=Math.round((v%1)*1440);return String(Math.floor(mn/60)%24).padStart(2,'0')+':'+String(mn%60).padStart(2,'0');}
+  const m=String(v).match(/(\d{1,2})\s*(?:h|:)\s*(\d{2})?/);
+  return m?m[1].padStart(2,'0')+':'+(m[2]||'00'):'';
+}
+function charger(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s);});}
+
+// ---------- Import Excel ----------
+let impLignes=[];
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+function champ(h){
+  h=norm(h);
+  if(/date.*fin/.test(h))return null;
+  if(/donneur/.test(h))return 'donneur';
+  if(/tarif|prix|montant/.test(h))return 'tarif';
+  if(/descri|comment|note/.test(h))return 'descriptif';
+  if(/adresse|lieu|ville/.test(h))return 'adresse';
+  if(/client|site|magasin/.test(h))return 'client';
+  if(/fin/.test(h))return 'fin';
+  if(/debut|heure|horaire/.test(h))return 'debut';
+  if(/num|ref|^n/.test(h))return 'numero';
+  if(/date|jour/.test(h))return 'date';
+  return null;
+}
+window.ouvrirImport=function(){
+  impLignes=[];$('imp-file').value='';$('imp-recap').textContent='';
+  remplirDatalistDonneurs();$('overlayImport').classList.add('visible');
+};
+window.fermerImport=function(){$('overlayImport').classList.remove('visible');};
+$('overlayImport').addEventListener('click',function(e){if(e.target===this)fermerImport();});
+$('imp-file').addEventListener('change',async function(){
+  const f=this.files[0];if(!f)return;
+  const rec=$('imp-recap');
+  try{
+    if(!window.XLSX){rec.textContent='Chargement de la librairie…';await charger('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+    const map=(rows[0]||[]).map(champ);
+    if(!map.includes('date')){rec.textContent='⚠ Colonne "Date" introuvable en 1re ligne';impLignes=[];return;}
+    impLignes=[];let ko=0;
+    rows.slice(1).forEach(r=>{
+      if(r.every(c=>c===''))return;
+      const o={};map.forEach((k,i)=>{if(k)o[k]=r[i];});
+      const date=parseDate(o.date);
+      if(!date){ko++;return;}
+      impLignes.push({date,debut:parseHeure(o.debut),fin:parseHeure(o.fin),client:String(o.client||''),adresse:String(o.adresse||''),
+        descriptif:String(o.descriptif||''),donneur:String(o.donneur||'').trim(),numero:String(o.numero||''),
+        tarif:o.tarif===''||o.tarif==null?'':String(o.tarif).replace(',','.')});
+    });
+    rec.textContent=impLignes.length+' intervention(s) trouvée(s)'+(ko?' · ⚠ '+ko+' ligne(s) ignorée(s) (date illisible)':'');
+  }catch(e){console.error(e);rec.textContent='⚠ Fichier illisible (ou librairie non chargée, vérifie la connexion)';impLignes=[];}
+});
+window.validerImport=async function(){
+  if(!impLignes.length){alert('Rien à importer.');return;}
+  const g=id=>$(id).value, att=$('imp-attente').checked;
+  const existants=new Set(interventions.map(cleKey));
+  let ajoutes=0,doublons=0;
+  impLignes.forEach((l,n)=>{
+    const ev={id:newId(n),date:l.date,debut:l.debut||g('imp-debut'),fin:l.fin||g('imp-fin'),client:l.client,adresse:l.adresse,
+      descriptif:l.descriptif,donneur:l.donneur||g('imp-donneur'),numero:l.numero,tarif:l.tarif||g('imp-tarif'),
+      valide:!att,colis:false,journee:false,demiJournee:false};
+    if(existants.has(cleKey(ev))){doublons++;return;}
+    existants.add(cleKey(ev));interventions.push(ev);ajoutes++;
+  });
+  await sauvegarder();render();fermerImport();
+  alert(ajoutes+' intervention(s) importée(s)'+(doublons?' · '+doublons+' doublon(s) ignoré(s)':''));
+};
+
+// ---------- Saisie en lot ----------
+function parseLot(){
+  const g=id=>$(id).value, out=[], ko=[];
+  g('lot-txt').split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,n)=>{
+    const c=l.split(/\t|;/).map(x=>x.trim());
+    const date=parseDate(c[0]||'');
+    if(!date){ko.push(n+1);return;}
+    out.push({id:newId(n),date,debut:parseHeure(c[1])||g('lot-debut'),fin:g('lot-fin'),client:c[2]||'',adresse:c[3]||'',
+      descriptif:'',donneur:g('lot-donneur'),numero:c[4]||'',tarif:c[5]||g('lot-tarif'),
+      valide:!$('lot-attente').checked,colis:false,journee:false,demiJournee:false});
+  });
+  return {out,ko};
+}
+window.ouvrirLot=function(){remplirDatalistDonneurs();$('lot-recap').textContent='';$('overlayLot').classList.add('visible');};
+window.fermerLot=function(){$('overlayLot').classList.remove('visible');};
+$('overlayLot').addEventListener('click',function(e){if(e.target===this)fermerLot();});
+$('lot-txt').addEventListener('input',()=>{
+  const r=parseLot();
+  $('lot-recap').textContent=r.out.length+' intervention(s)'+(r.ko.length?' · ⚠ ligne(s) ignorée(s) : '+r.ko.join(', '):'');
+});
+window.validerLot=async function(){
+  const r=parseLot();
+  if(!r.out.length){alert('Aucune ligne valide.');return;}
+  if(r.ko.length&&!confirm('Lignes ignorées : '+r.ko.join(', ')+'\nContinuer avec les '+r.out.length+' autres ?'))return;
+  interventions.push(...r.out);
+  await sauvegarder();render();fermerLot();$('lot-txt').value='';
+};
+})();
+
 </script>
 </body>
 </html>
