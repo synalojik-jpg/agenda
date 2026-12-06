@@ -77,6 +77,10 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
 .cal-cell:hover{background:#f0f4ff;}
 .cal-cell.autre-mois{background:#fafafa;}
 .cal-cell.weekend{background:#f1f8f2;}
+.cal-cell.ferie{background:#fff1f1;}
+.ferie-label{font-size:.55rem;font-weight:700;color:#b91c1c;line-height:1.1;margin-bottom:2px;}
+.cal-cell.journee-day .ferie-label{color:#fff;}
+.ev-chip,.tg-ev,.journee-label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 .cal-cell.autre-mois .num-jour{color:#ccc;}
 .cal-cell.today{background:linear-gradient(135deg,#eef1ff,#f5f0ff);border-left:3px solid var(--bleu);}
 .cal-cell.today .num-jour{background:linear-gradient(135deg,var(--bleu),var(--rouge));color:#fff;border-radius:50%;}
@@ -227,6 +231,11 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
   <button onclick="annulerCopie()">Annuler</button>
 </div>
 
+<div id="move-banner" style="display:none;position:sticky;top:0;z-index:99;background:#d97706;color:#fff;padding:9px 16px;align-items:center;justify-content:center;gap:14px;font-size:.85rem;font-weight:600;flex-wrap:wrap;text-align:center;">
+  <span id="move-txt"></span>
+  <button onclick="annulerDeplacement()" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:5px 12px;border-radius:6px;font-weight:700;">Annuler</button>
+</div>
+
 <div class="toolbar">
   <div class="nav-left">
     <button class="btn-nav" onclick="naviguer(-1)">&#8249;</button>
@@ -236,7 +245,6 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
   </div>
   <div class="view-btns">
     <button class="view-btn active" onclick="changerVue('mois')" id="vbtn-mois">Mois</button>
-    <button class="view-btn" onclick="changerVue('semaine')" id="vbtn-semaine">Semaine</button>
     <button class="view-btn" onclick="changerVue('jour')" id="vbtn-jour">Jour</button>
   </div>
   <button id="btn-export" onclick="exportCSVMois()">⬇ CSV</button>
@@ -313,6 +321,7 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
         <button class="btn-supprimer" onclick="supprimerIntervention()">🗑 Supprimer</button>
       </div>
       <button class="btn-copier" id="btn-copier" onclick="copierIntervention()" style="display:none;">📋 Copier cette intervention</button>
+      <button class="btn-retour" style="width:100%;margin:8px 0 0;" onclick="fermerForm()">← Retour</button>
     </div>
   </div>
 </div>
@@ -447,17 +456,28 @@ function fmtH30(h){return String(h).padStart(2,'0')+':30';}
 function lundi(date){const d=new Date(date);const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d;}
 function getWeekNumber(date){const d=new Date(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()));const dayNum=d.getUTCDay()||7;d.setUTCDate(d.getUTCDate()+4-dayNum);const yearStart=new Date(Date.UTC(d.getUTCFullYear(),0,1));return Math.ceil((((d-yearStart)/86400000)+1)/7);}
 
+// ---- JOURS FÉRIÉS (France métropolitaine) ----
+function paques(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mois=Math.floor((h+l-7*m+114)/31),jour=((h+l-7*m+114)%31)+1;return new Date(y,mois-1,jour);}
+const _feries={};
+function joursFeries(y){
+  if(_feries[y])return _feries[y];
+  const p=paques(y),add=n=>{const d=new Date(p);d.setDate(d.getDate()+n);return d;};
+  const l=[[new Date(y,0,1),"Jour de l'An"],[add(1),'Lundi de Pâques'],[new Date(y,4,1),'Fête du Travail'],[new Date(y,4,8),'Victoire 1945'],[add(39),'Ascension'],[add(50),'Lundi de Pentecôte'],[new Date(y,6,14),'Fête nationale'],[new Date(y,7,15),'Assomption'],[new Date(y,10,1),'Toussaint'],[new Date(y,10,11),'Armistice 1918'],[new Date(y,11,25),'Noël']];
+  const o={};l.forEach(([d,n])=>o[fmtISO(d)]=n);
+  return _feries[y]=o;
+}
+function nomFerie(ds){return joursFeries(+ds.slice(0,4))[ds]||null;}
+
 // ---- NAVIGATION ----
 function naviguer(delta){
   if(vue==='mois'){currentDate.setMonth(currentDate.getMonth()+delta);}
-  else if(vue==='semaine'){currentDate.setDate(currentDate.getDate()+delta*7);}
   else{currentDate.setDate(currentDate.getDate()+delta);if(currentDate.getDay()===0)currentDate.setDate(currentDate.getDate()+delta);}
   render();
 }
 function allerAujourdhui(){currentDate=new Date();if(currentDate.getDay()===0)currentDate.setDate(currentDate.getDate()+1);render();}
 function changerVue(v){
   vue=v;
-  ['mois','semaine','jour'].forEach(x=>document.getElementById('vbtn-'+x).classList.toggle('active',x===v));
+  ['mois','jour'].forEach(x=>document.getElementById('vbtn-'+x).classList.toggle('active',x===v));
   render();
 }
 
@@ -594,7 +614,7 @@ async function supprimerDonneur(donneur){
 }
 
 // ---- RENDER ----
-function render(){updateStats();renderLegende();if(vue==='mois')renderMois();else if(vue==='semaine')renderSemaine();else renderJour();}
+function render(){updateStats();renderLegende();if(vue==='mois')renderMois();else renderJour();}
 
 // ---- VUE MOIS ----
 function renderMois(){
@@ -653,8 +673,9 @@ function renderMois(){
     const isWeekend=(date.getDay()===0||date.getDay()===6);
     const weekendClass=(isWeekend&&!celStyle&&!isToday&&isThisMonth)?' weekend':'';
     // Clic → vue jour de ce jour
-    html+='<div class="cal-cell'+((!isThisMonth)?' autre-mois':'')+(isToday?' today':'')+(journeeEvs.length>0?' journee-day':'')+demiClass+weekendClass+(cellClair?' passee':'')+'"'+celStyle+' onclick="handleDayClick(\''+ds+'\')">';
+    html+='<div class="cal-cell'+((!isThisMonth)?' autre-mois':'')+(isToday?' today':'')+(journeeEvs.length>0?' journee-day':'')+demiClass+weekendClass+(nomFerie(ds)?' ferie':'')+(cellClair?' passee':'')+'"'+celStyle+' onclick="handleDayClick(\''+ds+'\')">';
     html+=(i%7===0)?('<div class="num-jour-row"><span class="week-num-badge">'+getWeekNumber(date)+'</span><div class="num-jour">'+date.getDate()+'</div></div>'):('<div class="num-jour">'+date.getDate()+'</div>');
+    const fer=nomFerie(ds);if(fer)html+='<div class="ferie-label">'+fer+'</div>';
     const sommeJour=interventions.filter(e=>e.date===ds&&estFacturable(e)&&e.valide!==false).reduce((t,e)=>t+(parseFloat(e.tarif)||0),0);
     if(sommeJour>0)html+='<div class="somme-jour">'+(Math.round(sommeJour*100)/100)+'€</div>';
     journeeEvs.forEach(jev=>{
@@ -672,6 +693,7 @@ function renderMois(){
 
 // Clic jour en vue mois → collage si presse-papier actif, sinon bascule vue jour
 function handleDayClick(ds){
+  if(deplacerId){deplacerVers(ds);return;}
   if(clipboardEv){collerIntervention(ds,null);return;}
   allerJour(ds);
 }
@@ -690,6 +712,7 @@ function toMin(hhmm){
 
 // Clic sur un créneau horaire → collage si presse-papier actif, sinon formulaire nouveau
 function handleSlotClick(ds,heure){
+  if(deplacerId){deplacerVers(ds,heure);return;}
   if(clipboardEv){collerIntervention(ds,heure);return;}
   ouvrirFormulaire(null,ds,heure,false);
 }
@@ -796,24 +819,6 @@ function buildGrille(cols, getColHeader, getColClass, nbCols, colWidth){
   return html;
 }
 
-// ---- VUE SEMAINE ----
-function renderSemaine(){
-  const lun=lundi(currentDate);
-  const jours=[];
-  for(let i=0;i<6;i++){const d=new Date(lun);d.setDate(lun.getDate()+i);jours.push(d);}
-  const todayISO=fmtISO(new Date());
-  document.getElementById('titre-periode').textContent=
-    jours[0].toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' – '+
-    jours[5].toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
-  const html=buildGrille(
-    jours,
-    (d)=>JOURS[(d.getDay()+6)%7]+' '+d.getDate(),
-    (d)=>fmtISO(d)===todayISO?'today-col':'',
-    6,'52px'
-  );
-  document.getElementById('vue-container').innerHTML=html;
-}
-
 // ---- VUE JOUR ----
 function renderJour(){
   const ds=fmtISO(currentDate);
@@ -821,7 +826,7 @@ function renderJour(){
   document.getElementById('titre-periode').textContent=fmtFR(currentDate).replace(/^\w/,c=>c.toUpperCase());
   const html=buildGrille(
     [currentDate],
-    ()=>fmtFR(currentDate).replace(/^\w/,c=>c.toUpperCase()),
+    ()=>fmtFR(currentDate).replace(/^\w/,c=>c.toUpperCase())+(nomFerie(ds)?' — '+nomFerie(ds):''),
     ()=>ds===todayISO?'today-col':'',
     1,'60px'
   );
@@ -905,6 +910,8 @@ function ouvrirFormulaire(idx,ds,heure,avecRetour){
   document.getElementById('overlayForm').classList.add('visible');
 }
 function ouvrirEv(id){
+  if(lpFait){lpFait=false;return;}
+  if(deplacerId){const e=interventions.find(i=>i.id===id);if(e)deplacerVers(e.date);return;}
   const idx=interventions.findIndex(i=>i.id===id);
   if(idx===-1)return;
   ouvrirFormulaire(idx,null,null,jourEnCours!==null);
@@ -1319,6 +1326,82 @@ window.validerLot=async function(){
   await sauvegarder();render();fermerLot();$('lot-txt').value='';
 };
 })();
+
+</script>
+<script>
+/* ===== Ajouts : déplacement par appui long, suppression en lot, jours fériés ===== */
+
+// ---- DÉPLACER UNE INTERVENTION (appui long) ----
+let deplacerId=null,lpTimer=null,lpFait=false;
+const SEL_EV='.ev-chip,.journee-label,.tg-ev';
+function lpDebut(e){
+  const el=e.target.closest(SEL_EV);if(!el)return;
+  const m=(el.getAttribute('onclick')||'').match(/ouvrirEv\('([^']+)'\)/);if(!m)return;
+  lpFait=false;
+  lpTimer=setTimeout(()=>{
+    lpFait=true;deplacerId=m[1];if(navigator.vibrate)navigator.vibrate(40);
+    const ev=interventions.find(i=>i.id===deplacerId);
+    document.getElementById('move-txt').textContent='✋ Déplacer « '+((ev&&ev.client)||'intervention')+' » : touche le nouveau jour';
+    document.getElementById('move-banner').style.display='flex';
+  },500);
+}
+function lpStop(){clearTimeout(lpTimer);}
+const vc=document.getElementById('vue-container');
+['touchstart','mousedown'].forEach(t=>vc.addEventListener(t,lpDebut,{passive:true}));
+['touchmove','touchend','mouseup','mouseleave'].forEach(t=>vc.addEventListener(t,lpStop,{passive:true}));
+vc.addEventListener('contextmenu',e=>{if(e.target.closest(SEL_EV))e.preventDefault();});
+function annulerDeplacement(){deplacerId=null;document.getElementById('move-banner').style.display='none';}
+async function deplacerVers(ds,heure){
+  const ev=interventions.find(i=>i.id===deplacerId);
+  if(ev){
+    ev.date=ds;
+    if(heure&&!ev.journee&&!ev.demiJournee){
+      const d=toMin(ev.debut),f=toMin(ev.fin),h=toMin(heure);
+      if(d!==null&&f!==null&&f>d){const n=Math.min(h+f-d,1439);ev.fin=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
+      ev.debut=heure;
+    }
+  }
+  annulerDeplacement();await sauvegarder();render();
+}
+
+// ---- SUPPRESSION EN LOT ----
+document.getElementById('btn-doublons').insertAdjacentHTML('afterend',
+ '<button onclick="ouvrirSup()" style="background:linear-gradient(135deg,#7f1d1d,#d41a1a);color:#fff;border:none;padding:7px 12px;border-radius:6px;font-size:.78rem;font-weight:600;cursor:pointer;font-family:Rajdhani,sans-serif;letter-spacing:1px;text-transform:uppercase;margin-left:6px;">🗑 Suppr. en lot</button>');
+document.body.insertAdjacentHTML('beforeend',`
+<div class="overlay" id="overlaySup"><div class="modal">
+  <div class="modal-header"><h2>Supprimer en lot</h2><button class="modal-close" onclick="fermerSup()">✕</button></div>
+  <div class="modal-body">
+    <div class="form-row-2">
+      <div class="form-field"><label>Du</label><input type="date" id="sup-du"></div>
+      <div class="form-field"><label>Au</label><input type="date" id="sup-au"></div>
+    </div>
+    <div class="form-field"><label>Donneur d'ordre (vide = tous)</label><input type="text" id="sup-donneur" list="liste-donneurs" autocomplete="off"></div>
+    <div class="form-field check-field"><input type="checkbox" id="sup-attente"><label for="sup-attente">Seulement les « en attente »</label></div>
+    <div id="sup-recap" style="font-size:.9rem;font-weight:600;margin:8px 0;"></div>
+    <button class="btn-supprimer" style="width:100%;padding:14px" onclick="validerSup()">🗑 Supprimer</button>
+    <button class="btn-retour" style="width:100%;margin:8px 0 0" onclick="fermerSup()">← Retour</button>
+  </div></div></div>`);
+function filtreSup(){
+  const g=id=>document.getElementById(id).value;
+  const du=g('sup-du'),au=g('sup-au'),dn=g('sup-donneur').trim().toLowerCase(),att=document.getElementById('sup-attente').checked;
+  if(!du||!au)return [];
+  return interventions.filter(i=>i.date>=du&&i.date<=au&&(!dn||(i.donneur||'').trim().toLowerCase()===dn)&&(!att||i.valide===false));
+}
+function majSup(){document.getElementById('sup-recap').textContent=filtreSup().length+' intervention(s) concernée(s)';}
+['sup-du','sup-au','sup-donneur','sup-attente'].forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',majSup);el.addEventListener('change',majSup);});
+function ouvrirSup(){remplirDatalistDonneurs();majSup();document.getElementById('overlaySup').classList.add('visible');}
+function fermerSup(){document.getElementById('overlaySup').classList.remove('visible');}
+document.getElementById('overlaySup').addEventListener('click',function(e){if(e.target===this)fermerSup();});
+async function validerSup(){
+  const l=filtreSup();
+  if(!l.length){alert('Rien à supprimer.');return;}
+  if(!confirm('Supprimer définitivement '+l.length+' intervention(s) ?'))return;
+  const ids=new Set(l.map(i=>i.id));
+  const deleted=JSON.parse(localStorage.getItem('synalojik_deleted')||'[]');
+  localStorage.setItem('synalojik_deleted',JSON.stringify(deleted.concat([...ids])));
+  interventions=interventions.filter(i=>!ids.has(i.id));
+  await sauvegarder();render();fermerSup();
+}
 
 </script>
 </body>
