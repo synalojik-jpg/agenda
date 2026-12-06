@@ -1326,9 +1326,9 @@ window.validerLot=async function(){
   await sauvegarder();render();fermerLot();$('lot-txt').value='';
 };
 document.getElementById('btn-doublons').insertAdjacentHTML('afterend',
- '<button onclick="validerLotAttente()" style="background:linear-gradient(135deg,#475569,#94a3b8);'+BTN+'">✔ Valider</button>');
+ '<button onclick="validerLotAttente()" style="background:linear-gradient(135deg,#475569,#94a3b8);'+BTN+'">✔ Validation</button>');
 window.validerLotAttente=async function(){
-  const d=prompt("Donneur d'ordre à valider (vide = tous les donneurs) :");
+  const d=prompt("Donneur d'ordre à valider (vide = tous) :");
   if(d===null)return;
   const k=d.trim().toUpperCase();
   const l=interventions.filter(i=>i.valide===false&&(!k||(i.donneur||'').trim().toUpperCase()===k));
