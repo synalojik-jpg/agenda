@@ -428,38 +428,73 @@ async function obtenirFileId(){
   });
   FILE_ID=(await res.json()).id;
 }
+// ---- SYNCHRO : fusion à 3 voies (Drive / local / dernière synchro) ----
+// synalojik_synced = IDs connus lors de la dernière synchro réussie.
+//  - dans le local + dans synalojik_synced + absent du Drive  => supprimé sur un autre appareil : on l'enlève (il ne revient plus)
+//  - dans le local + PAS dans synalojik_synced + absent du Drive => ajouté ici (ex. hors ligne) : on le garde
+//  - synalojik_deleted = suppressions faites ici pas encore envoyées au Drive : on les ré-applique sur les données du Drive
+function lireBase(){const b=localStorage.getItem('synalojik_synced');try{return b?new Set(JSON.parse(b)):null;}catch(e){return null;}}
+function memoriserBase(){localStorage.setItem('synalojik_synced',JSON.stringify(interventions.map(i=>i.id)));}
+function fusionJournal(drive,local,base,tomb,prefer){
+  const lMap=new Map(local.map(i=>[i.id,i])),dIds=new Set(drive.map(i=>i.id)),out=[];
+  drive.forEach(d=>{if(tomb.has(d.id))return;out.push(prefer==='local'&&lMap.has(d.id)?lMap.get(d.id):d);});
+  local.forEach(l=>{
+    if(dIds.has(l.id)||tomb.has(l.id))return;
+    if(base){if(base.has(l.id))return;}          // supprimé ailleurs
+    else if(prefer==='drive')return;              // aucun repère : le Drive fait foi
+    out.push(l);
+  });
+  return out;
+}
+let _dernierSync=0,_syncErreur=false;
 async function chargerDrive(){
   try{
     await obtenirFileId();
     const r=await gapi.client.drive.files.get({fileId:FILE_ID,alt:'media'});
     const driveData=JSON.parse(r.body||'[]');
-    // IDs supprimés sur d'autres appareils — ne pas les réinjecter
-    const deleted=JSON.parse(localStorage.getItem('synalojik_deleted')||'[]');
-    // Entrées locales ajoutées hors ligne (absentes du Drive et non supprimées)
+    const tomb=new Set(JSON.parse(localStorage.getItem('synalojik_deleted')||'[]'));
     const localData=JSON.parse(localStorage.getItem('synalojik_v2')||'[]');
-    const driveIds=new Set(driveData.map(i=>i.id));
-    const deletedIds=new Set(deleted);
-    const localOnly=localData.filter(i=>!driveIds.has(i.id)&&!deletedIds.has(i.id));
-    interventions=[...driveData,...localOnly];
-    // Nettoyer les tombstones déjà absents du Drive (inutiles désormais)
-    localStorage.setItem('synalojik_deleted','[]');
-    if(localOnly.length>0)await sauvegarder();
+    const dIds=new Set(driveData.map(i=>i.id));
+    interventions=fusionJournal(driveData,localData,lireBase(),tomb,'drive');
+    const aPousser=driveData.some(i=>tomb.has(i.id))||interventions.some(i=>!dIds.has(i.id));
     localStorage.setItem('synalojik_v2',JSON.stringify(interventions));
-  }catch(e){const l=localStorage.getItem('synalojik_v2');interventions=l?JSON.parse(l):[];}
+    _syncErreur=false;_dernierSync=Date.now();
+    if(aPousser){await sauvegarder();}
+    else{memoriserBase();localStorage.setItem('synalojik_deleted','[]');}
+  }catch(e){_syncErreur=true;const l=localStorage.getItem('synalojik_v2');interventions=l?JSON.parse(l):[];}
 }
 async function sauvegarder(){
   localStorage.setItem('synalojik_v2',JSON.stringify(interventions));
   if(!accessToken){afficherStatutSauvegarde('local');return;}
   try{
     if(!FILE_ID)await obtenirFileId();
+    // Relire le Drive juste avant d'écrire : on ne réécrit jamais une version périmée
+    try{
+      const r=await gapi.client.drive.files.get({fileId:FILE_ID,alt:'media'});
+      const driveData=JSON.parse(r.body||'[]');
+      const tomb=new Set(JSON.parse(localStorage.getItem('synalojik_deleted')||'[]'));
+      interventions=fusionJournal(driveData,interventions,lireBase(),tomb,'local');
+      localStorage.setItem('synalojik_v2',JSON.stringify(interventions));
+    }catch(e){console.warn('Relecture Drive impossible, sauvegarde directe',e);}
     const form=new FormData();
     form.append('metadata',new Blob([JSON.stringify({name:'journal.json',mimeType:'application/json'})],{type:'application/json'}));
     form.append('file',new Blob([JSON.stringify(interventions)],{type:'application/json'}));
     const res=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+FILE_ID+'?uploadType=multipart',{method:'PATCH',headers:{'Authorization':'Bearer '+accessToken},body:form});
-    if(res.ok){afficherStatutSauvegarde('ok');}
+    if(res.ok){memoriserBase();localStorage.setItem('synalojik_deleted','[]');_dernierSync=Date.now();afficherStatutSauvegarde('ok');}
     else{afficherStatutSauvegarde('erreur');console.error('Drive error',res.status);}
   }catch(e){afficherStatutSauvegarde('erreur');console.error(e);}
 }
+// Quand on revient sur l'agenda (téléphone ↔ PC), on recharge le Drive pour ne pas travailler sur une version périmée
+async function rafraichirDepuisDrive(){
+  if(!accessToken||!FILE_ID||Date.now()-_dernierSync<15000)return;
+  const ouvert=['overlayListe','overlayForm','overlayResa','overlayImport','overlayLot','overlaySup'].some(id=>{const e=document.getElementById(id);return e&&e.classList.contains('visible');});
+  if(ouvert)return;
+  await chargerDrive();
+  if(_syncErreur&&typeof tokenClient!=='undefined'&&tokenClient){tokenClient.requestAccessToken({prompt:''});return;} // jeton expiré : on le renouvelle (le callback recharge)
+  render();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)rafraichirDepuisDrive();});
+window.addEventListener('focus',rafraichirDepuisDrive);
 function afficherStatutSauvegarde(etat){
   const s=document.getElementById('statut');
   if(etat==='ok'){
