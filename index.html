@@ -681,21 +681,17 @@ function render(){_donneurMap=null;updateStats();renderLegende();if(vue==='mois'
 function layoutTimeline(){
   const H0=7*60,H1=18*60,CH=18; // CH = hauteur d'une pastille + 1px
   const areas=[...document.querySelectorAll('.cal-cell .tl')];
-  const place=()=>areas.forEach(a=>{
+  // 1) chaque case est assez haute pour que TOUTES ses pastilles tiennent (plus de débordement)
+  areas.forEach(a=>{const n=a.children.length;if(n)a.style.minHeight=Math.max(64,n*CH-1)+'px';});
+  // 2) placement proportionnel à l'heure (haut = 7h, bas = 18h), sans chevauchement
+  areas.forEach(a=>{
     const chips=[...a.children];if(!chips.length)return;
     const usable=Math.max(0,a.clientHeight-17);
-    let prev=-1e9,need=0;
-    chips.forEach(c=>{
-      const m=+c.dataset.m;
-      const f=m<0?0:Math.min(1,Math.max(0,(m-H0)/(H1-H0)));
-      const top=Math.max(Math.round(f*usable),prev+CH); // si deux inters sont trop proches, la 2e est poussée dessous
-      c.style.top=top+'px';prev=top;need=top+17;
-    });
-    a.dataset.need=need;
+    const t=chips.map(c=>{const m=+c.dataset.m;const f=m<0?0:Math.min(1,Math.max(0,(m-H0)/(H1-H0)));return Math.round(f*usable);});
+    for(let i=1;i<t.length;i++)t[i]=Math.max(t[i],t[i-1]+CH);            // trop proches : on pousse vers le bas
+    if(t[t.length-1]>usable){t[t.length-1]=usable;for(let i=t.length-2;i>=0;i--)t[i]=Math.min(t[i],t[i+1]-CH);} // si ça dépasse le bas : on remonte
+    chips.forEach((c,i)=>{c.style.top=t[i]+'px';});
   });
-  place();
-  areas.forEach(a=>{const n=+a.dataset.need||0;if(n>a.clientHeight)a.style.minHeight=n+'px';});
-  place();
 }
 window.addEventListener('resize',()=>{if(typeof vue!=='undefined'&&vue==='mois')layoutTimeline();});
 
