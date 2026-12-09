@@ -218,6 +218,12 @@ header{background:linear-gradient(135deg,var(--noir),var(--bleu-fonce));padding:
 .tb-btn .tb-lbl{font-size:.66rem;letter-spacing:.05em;}
 .tb-btn:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(0,0,0,.22);}
 .tb-btn:active{transform:scale(.94);}
+/* Cases du mois : matin en haut, midi au milieu, après-midi en bas */
+.cal-cell{display:flex;flex-direction:column;min-height:96px;}
+.cal-cell .zone{display:flex;flex-direction:column;}
+.cal-cell .zone-m{flex:1 1 0;justify-content:flex-start;}
+.cal-cell .zone-d{flex:0 0 auto;}
+.cal-cell .zone-a{flex:1 1 0;justify-content:flex-end;}
 /* Numéro du jour en surbrillance (prioritaire sur journée / demi-journée / grisé) */
 .cal-cell.today{box-shadow:inset 0 0 0 2px var(--bleu);}
 .cal-cell.today .num-jour{background:linear-gradient(135deg,var(--bleu),var(--rouge))!important;color:#fff!important;font-weight:800;border-radius:50%;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.35);}
@@ -711,7 +717,7 @@ function renderMois(){
       const demiEvs=interventions.filter(e=>e.date===ds&&e.demiJournee).sort((a,b)=>(a.debut||'').localeCompare(b.debut||''));
       if(demiEvs.length>0){
         const moitie={top:null,bottom:null};
-        demiEvs.forEach(e=>{const sm=toMin(e.debut);const k=(sm===null||sm<13*60)?'top':'bottom';if(!moitie[k])moitie[k]=e;});
+        demiEvs.forEach(e=>{const sm=toMin(e.debut);const k=(sm===null||sm<12*60)?'top':'bottom';if(!moitie[k])moitie[k]=e;});
         const couches=[];
         ['top','bottom'].forEach(k=>{
           const e=moitie[k]; if(!e)return;
@@ -741,7 +747,9 @@ function renderMois(){
         +'</div>';
     });
     const evs=interventions.filter(e=>e.date===ds&&!e.journee).sort((a,b)=>(a.debut||'').localeCompare(b.debut||''));
-    evs.forEach(ev=>{const c=couleurDonneur(ev.donneur);const enAttente=ev.valide===false;const colis=!!ev.colis;const cl=clair(ev);const couleur=cl?eclaircir(c.bg,.7):c.bg;const bg=(enAttente&&!cl)?'repeating-linear-gradient(45deg,rgba(255,255,255,.45) 0 4px,transparent 4px 8px),'+couleur:couleur;html+='<div class="ev-chip'+(enAttente?' en-attente':'')+(colis?' colis':'')+(cl?' passee':'')+'" style="background:'+bg+';border-left:3px solid '+c.border+';" onclick="event.stopPropagation();ouvrirEv(\''+ev.id+'\')">'+(enAttente?'⏳ ':'')+( ev.debut?ev.debut+' ':'')+( ev.client||'')+'</div>';});
+    const zones={m:'',d:'',a:''}; // m = 8h-12h (haut) · d = 12h-14h (milieu) · a = 14h-18h (bas)
+    evs.forEach(ev=>{const sm=toMin(ev.debut);const zk=(sm===null||sm<12*60)?'m':(sm<14*60?'d':'a');const c=couleurDonneur(ev.donneur);const enAttente=ev.valide===false;const colis=!!ev.colis;const cl=clair(ev);const couleur=cl?eclaircir(c.bg,.7):c.bg;const bg=(enAttente&&!cl)?'repeating-linear-gradient(45deg,rgba(255,255,255,.45) 0 4px,transparent 4px 8px),'+couleur:couleur;zones[zk]+='<div class="ev-chip'+(enAttente?' en-attente':'')+(colis?' colis':'')+(cl?' passee':'')+'" style="background:'+bg+';border-left:3px solid '+c.border+';" onclick="event.stopPropagation();ouvrirEv(\''+ev.id+'\')">'+(enAttente?'⏳ ':'')+( ev.debut?ev.debut+' ':'')+( ev.client||'')+'</div>';});
+    html+='<div class="zone zone-m">'+zones.m+'</div><div class="zone zone-d">'+zones.d+'</div><div class="zone zone-a">'+zones.a+'</div>';
     html+='</div>';
   }
   html+='</div></div></div>';
